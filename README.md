@@ -1,0 +1,109 @@
+# S24U 99491 Root · 源码级开源
+
+CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 Ultra（SM-S9280 / e3q）/ DZK2 / 内核 `6.1.145-android14-11-3254743-abS9280ZCS6DZK2`** 上的完整移植：**利用源码 + KernelSU 三星适配 + 一键 App 壳 + 研究经验文档**。
+
+> **源码级开源**：本仓库只含源代码、patch 与文档，**不含任何编译好的二进制载荷**（exp / kernelsu.ko / ksud / 符号表 / profile / APK）。构建可运行成品需自行准备这些二进制并放入 `app/src/main/assets/`（见下文）。
+>
+> ⚠️ 仅供自有设备的授权安全研究。触发 UAF 可能导致内核 panic / 死机 / 重启；Root 为临时性（重启即失效），不写分区、不持久化。使用风险自负。
+
+## 仓库结构
+
+```
+.
+├── app/                          App 壳源码（Compose / Shizuku，包名 com.k.roottimer）
+│   └── src/main/
+│       ├── java/com/k/roottimer/  入口、提权状态机、设备门禁、运行记录
+│       ├── aidl/                   ShellService AIDL
+│       ├── res/                    图标 / 主题 / 字符串
+│       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 .gitkeep 占位）
+├── payload/                      漏洞利用源码（C）
+│   ├── src/
+│   │   ├── exp_dzk2_sw.c          ★ 最终版：DZK2 软件路径 UAF 提权（含 cap-only cred）
+│   │   ├── exp_dzk2.c / exp.c      早期 DZK2 / 5.15 版本
+│   │   ├── ko_patch.c / ksu_boot.c  KernelSU LKM 加载链
+│   │   ├── poc*.c                  各阶段 PoC（hold / close / swonly）
+│   │   └── vuln_precheck.h         漏洞前置检查
+│   └── build/arm_cc.sh             aarch64 交叉编译辅助脚本
+├── kernel_samsung/               KernelSU 主线 v3.3.2 三星适配
+│   ├── patch/samsung-v332-adaptation.patch   对主线 tag v3.3.2 的完整 diff（20 文件，+386/-106）
+│   ├── new-files/                 git diff 未覆盖的新增源码
+│   │   ├── compat/                 samsung_defex.c/.h、samsung_kdp.c、samsung_rkp.c
+│   │   ├── feature/                selinux_hide_rkp.c/.h（kprobe 版，绕 RKP 检测）
+│   │   └── include/                ksu_samsung_kdp.h、ksu_samsung_rkp.h
+│   └── build_dzk2_v332_samsung.sh   ko 构建脚本
+└── docs/experience/              研究经验（7 篇，已脱敏）
+    ├── UPLOAD_CHECKLIST_DZK2.md   ★ 主线全记录：从 PoC 到提权的逐步验证 + 网上调研 + 公开项目梳理
+    ├── RECLAIM_SUCCESS_RATE_DIAGNOSIS.md    reclaim 成功率诊断
+    ├── REVIEW_BEFORE_FIRE.md      开火前审查
+    ├── PORT_DEFEX_FROM_COOLAPK.md  DEFEX 清除移植（酷安 df.root99491）
+    ├── COMPARE_A55_vs_S25.md       A55 / S25 利用方式源码级对比
+    ├── S26U_1ROOT_INTELLIGENCE.md  S26 / 1Root 情报
+    └── HANDOFF.md                 会话交接单
+```
+
+## 关键技术点
+
+| 项目 | 说明 |
+|---|---|
+| 漏洞 | CVE-2026-99491，Wacom uhid 悬垂 sibling `touch_input` UAF，受约束 8 字节写 |
+| 写原语 | 受约束写 + 定时 reclaim，落到 cred 相关站点 |
+| 规避检测 | cap-only cred（规避三星 KDP 对 uid 写入的拦截）；内核态符号直读 |
+| Root 加载 | KernelSU LKM late-load，kprobe 版 selinux_hide 绕过 RKP 对 rodata 函数槽写的检测 |
+| 架构 | arm64，SELinux 常态 Enforcing，shell domain 下 uhid 写 + evdev 读 + tracefs |
+| 验证 | `su -c id` → uid 0 / `u:r:ksu:s0`；重启即失效 |
+
+## 构建
+
+### 1. payload（exp）
+
+需 aarch64 交叉编译器（NDK r29 clang 或 aarch64-linux-android）：
+
+```bash
+cd payload
+aarch64-linux-android-clang -O2 -static -o exp99491 src/exp_dzk2_sw.c
+# 或参考 build/arm_cc.sh
+```
+
+### 2. KernelSU 三星适配 ko
+
+基于主线 `tiann/KernelSU` tag `v3.3.2`（HEAD `fdd2012`）建 worktree，应用 patch 并补入 `new-files/`，再用三星 DZK2 内核源码树构建：
+
+```bash
+git clone https://github.com/tiann/KernelSU.git
+cd KernelSU && git worktree add ../KernelSU-v332-samsung v3.3.2
+cd ../KernelSU-v332-samsung
+git apply <本仓库>/kernel_samsung/patch/samsung-v332-adaptation.patch
+cp -r <本仓库>/kernel_samsung/new-files/* .
+# 配置内核源码路径后运行
+./kernel_samsung/build_dzk2_v332_samsung.sh
+```
+
+### 3. App 壳
+
+JDK 17+、Android SDK platform 37、Gradle wrapper 8.13（已随仓库）。
+
+```bash
+# 先把 5 个载荷二进制放入 app/src/main/assets/（文件名见下）
+./gradlew :app:assembleRelease
+```
+
+`Engine.kt` 的 `deploy()` 从 assets 读取并落地到 `/data/local/tmp/cve99491/`：
+
+| asset 文件名 | 落地路径 | 说明 |
+|---|---|---|
+| `exp99491_main` | `$DIR/exp99491` | 利用主程序（aarch64） |
+| `profile_main.json` | `$DIR/profile.json` | 内核偏移/符号配置（DZK2 定标） |
+| `ko-syms-v332-6.1.145-...-DZK2.txt` | `$DIR/` | ko 符号表（含 `init_cred`） |
+| `ksud_v332` | `$DIR/prebuilt/ksud` | KernelSU 用户态 CLI |
+| `kernelsu_v332.ko` | `$DIR/prebuilt/kernelsu.ko` | KernelSU v3.3.2 三星适配模块 |
+
+## 参考与致谢
+
+- 漏洞研究：woshigenm / CrackerCat / gsmchen 等公开的 CVE-2026-99491 项目；社区在 S24 上"不直接写 cred"的共识路线。
+- KernelSU：主线 v3.3.2（tiann/KernelSU），三星 KDP/RKP/DEFEX 适配与 kprobe selinux_hide。
+- 液滴底栏：Kyant0/AndroidLiquidGlass 移植。
+- 详细调研过程、试错与公开项目梳理见 `docs/experience/`。
+
+## 免责声明
+
+本项目仅供授权安全研究与教育用途，不得用于你未拥有的设备或未经明确授权测试的硬件。触发此 UAF 具有概率性，可能导致内核 panic、冻结或重启；请勿在主用设备或存有重要数据的设备上运行。Root 为临时性，重启后失效。使用风险完全自负。
