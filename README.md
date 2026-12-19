@@ -15,7 +15,7 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 │       ├── java/com/k/roottimer/  入口、提权状态机、设备门禁、运行记录
 │       ├── aidl/                   ShellService AIDL
 │       ├── res/                    图标 / 主题 / 字符串
-│       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 .gitkeep 占位）
+│       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 profile_main.json + .gitkeep）
 ├── payload/                      漏洞利用源码（C）
 │   ├── src/
 │   │   ├── exp.c                  ★ 最终版：DZK2 UAF 提权（全链 + cap-only cred + KSU late-load）
