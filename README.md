@@ -2,7 +2,7 @@
 
 CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 Ultra（SM-S9280 / e3q）/ DZK2 / 内核 `6.1.145-android14-11-3254743-abS9280ZCS6DZK2`** 上的完整移植：**利用源码 + KernelSU 三星适配 + 一键 App 壳 + 研究经验文档**。
 
-> **源码级开源**：本仓库只含源代码、patch 与文档，**不含任何编译好的二进制载荷**（exp / kernelsu.ko / ksud / 符号表 / profile / APK）。构建可运行成品需自行准备这些二进制并放入 `app/src/main/assets/`（见下文）。
+> **源码级开源**：本仓库含源代码、patch、文档与 **DZK2 定标 profile（`profile_main.json`）**，**不含任何编译好的二进制载荷**（exp / kernelsu.ko / ksud / 符号表 / APK）。构建可运行成品需自行准备这些二进制并放入 `app/src/main/assets/`（见下文）。
 >
 > ⚠️ 仅供自有设备的授权安全研究。触发 UAF 可能导致内核 panic / 死机 / 重启；Root 为临时性（重启即失效），不写分区、不持久化。使用风险自负。
 
