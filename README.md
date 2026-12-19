@@ -18,12 +18,14 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 │       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 .gitkeep 占位）
 ├── payload/                      漏洞利用源码（C）
 │   ├── src/
-│   │   ├── exp_dzk2_sw.c          ★ 最终版：DZK2 软件路径 UAF 提权（含 cap-only cred）
-│   │   ├── exp_dzk2.c / exp.c      早期 DZK2 / 5.15 版本
-│   │   ├── ko_patch.c / ksu_boot.c  KernelSU LKM 加载链
-│   │   ├── poc*.c                  各阶段 PoC（hold / close / swonly）
-│   │   └── vuln_precheck.h         漏洞前置检查
-│   └── build/arm_cc.sh             aarch64 交叉编译辅助脚本
+│   │   ├── exp.c                  ★ 最终版：DZK2 UAF 提权（全链 + cap-only cred + KSU late-load）
+│   │   ├── ksu_boot.c/.h          ★ KernelSU 用户态安装（syscall 直写 /data/adb + 内核 magic su）
+│   │   ├── ko_patch.c             ko 符号重定位 / vmlinux 补丁
+│   │   ├── exp_dzk2_sw.c          早期 DZK2 软件路径版本
+│   │   ├── exp_dzk2.c             早期 DZK2 版本
+│   │   ├── poc*.c                 各阶段 PoC（hold / close / swonly）
+│   │   └── vuln_precheck.h        漏洞前置检查
+│   └── build/arm_cc.sh            aarch64 交叉编译辅助脚本
 ├── kernel_samsung/               KernelSU 主线 v3.3.2 三星适配
 │   ├── patch/samsung-v332-adaptation.patch   对主线 tag v3.3.2 的完整 diff（20 文件，+386/-106）
 │   ├── new-files/                 git diff 未覆盖的新增源码
@@ -49,6 +51,8 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 | 写原语 | 受约束写 + 定时 reclaim，落到 cred 相关站点 |
 | 规避检测 | cap-only cred（规避三星 KDP 对 uid 写入的拦截）；内核态符号直读 |
 | Root 加载 | KernelSU LKM late-load，kprobe 版 selinux_hide 绕过 RKP 对 rodata 函数槽写的检测 |
+| 用户态安装 | `ksu_boot.c` 全部文件操作走进程内 syscall（cp/mkdir/chmod/symlink），避开 cap-only 路线 fork+exec 丢 caps 的问题；内核 magic su 直接读 `/data/adb/ksud`，不依赖预装管理器 |
+| 降级路径 | oracle（tracefs kmem 探针）不可用自动切 deterministic reclaim + MUTE 功能验证；不阻塞提权 |
 | 架构 | arm64，SELinux 常态 Enforcing，shell domain 下 uhid 写 + evdev 读 + tracefs |
 | 验证 | `su -c id` → uid 0 / `u:r:ksu:s0`；重启即失效 |
 
@@ -60,7 +64,12 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 
 ```bash
 cd payload
-aarch64-linux-android-clang -O2 -static -o exp99491 src/exp_dzk2_sw.c
+CC=aarch64-linux-android24-clang   # NDK r29
+FLAGS="-O2 -g -fPIE -fstack-protector-strong"
+$CC $FLAGS -c -o exp.o      src/exp.c
+$CC $FLAGS -c -o ko_patch.o src/ko_patch.c
+$CC $FLAGS -c -o ksu_boot.o src/ksu_boot.c
+$CC -pie -o exp99491 exp.o ko_patch.o ksu_boot.o
 # 或参考 build/arm_cc.sh
 ```
 

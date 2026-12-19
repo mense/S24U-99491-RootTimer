@@ -1,18 +1,57 @@
 /*
- * ko_patch.c —— 在手机上为当前 boot 打 KernelSU 模块。
+ * SPDX-License-Identifier: GPL-2.0-only
+ * Copyright (C) 2026 woshigenm <woshigenm@gmail.com>
+ */
+
+/*
+ * ko_patch.c - patch a KernelSU module for the current boot on-device.
  *
- * 从 CVE-2026-98260 的 app/native/ko_patch.c 移植（MIT License,
- * Copyright (c) 2026 woshigenm）；本仓库按 GPL-2.0 分发，详见
- * THIRD_PARTY_NOTICES.md。
+ * Ported from CVE-2026-98260's app/native/ko_patch.c (2026-11-06 version),
+ * same author.  Changes for this repository: main() renamed to
+ * ko_patch_cli(); added ko-syms header validation and the MISSING>0 hard
+ * failure.
+ *
+ * This file is distributed under GPL-2.0-only (see LICENSE) and retains the
+ * MIT license of the original:
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 woshigenm
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
  *
  *   ko_patch <in.ko> <out.ko> <syms.txt> <slide_hex> <kernel_release>
  *
- * syms.txt 每行: <name> 0x<link_addr>；运行时地址 = link_addr + slide。
- * 所有 SHN_UNDEF 且能在 syms.txt 找到的符号 -> SHN_ABS + 绝对地址。
- * vermagic = <kernel_release> + " SMP preempt mod_unload modversions aarch64"。
+ * Each syms.txt line is <name> 0x<link_addr>; lines starting with # are
+ * header comments.  The header must contain format: 1,
+ * kernel_release: <uname -r> and symbol_count: <N>.  If kernel_release
+ * differs from the running kernel, the entry count disagrees with the
+ * header, or the module still has undefined symbols (MISSING > 0), no
+ * output file is produced.
  *
- * 输入在触碰任何 section/relocation 之前先按 ELF64 little-endian 校验；
- * 畸形输入只打印 ERR=...（退出 1），不会产生输出文件。
+ * Every SHN_UNDEF symbol found in syms.txt becomes SHN_ABS + its absolute
+ * address.  The new vermagic is <kernel_release> plus the config-specific
+ * suffix taken from the module's existing vermagic value.
+ *
+ * Input is validated as ELF64 little-endian before any section or
+ * relocation is touched; malformed input only prints ERR=... (exit 1) and
+ * never produces an output file.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -280,7 +319,52 @@ static int find_symtab(struct elf_file *ef, int *sym_idx, int *str_idx,
     return 0;
 }
 
-/* 返回 0 成功 */
+/* kptr_restrict=2 makes /proc/kallsyms report zero addresses for every uid;
+ * probing the first parsed line avoids a full scan per missing symbol. */
+static int kallsyms_readable(void)
+{
+    FILE *f = fopen("/proc/kallsyms", "r");
+    char line[512], sym[256], type;
+    unsigned long long a;
+
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%llx %c %255s", &a, &type, sym) != 3)
+            continue;
+        fclose(f);
+        return a != 0;
+    }
+    fclose(f);
+    return 0;
+}
+
+/* Fork managers link against kernel symbols the shipped table was not
+ * generated for.  Resolve those from the running kernel: kallsyms already
+ * reports slid addresses, so the value is written back as-is.  Masked
+ * addresses (kptr_restrict) are skipped, which keeps the failure closed. */
+static int kallsyms_lookup(const char *name, uint64_t *addr)
+{
+    FILE *f = fopen("/proc/kallsyms", "r");
+    char line[512], sym[256], type;
+    unsigned long long a;
+
+    if (!f)
+        return -1;
+    while (fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%llx %c %255s", &a, &type, sym) != 3)
+            continue;
+        if (a == 0 || strcmp(sym, name) != 0)
+            continue;
+        fclose(f);
+        *addr = (uint64_t)a;
+        return 0;
+    }
+    fclose(f);
+    return -1;
+}
+
+/* Returns 0 on success. */
 static int patch_symbols(uint8_t *data, size_t len, const char *syms_path,
                          uint64_t slide, int *patched_out, int *missing_out,
                          char *err, size_t errlen)
@@ -313,8 +397,13 @@ static int patch_symbols(uint8_t *data, size_t len, const char *syms_path,
     while (fgets(line, sizeof line, sf)) {
         char name[256];
         unsigned long long link;
+        char *p = line;
 
-        if (sscanf(line, "%255s %llx", name, &link) != 2)
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == '#' || *p == '\0' || *p == '\n' || *p == '\r')
+            continue;
+        if (sscanf(p, "%255s %llx", name, &link) != 2)
             continue;
         uint64_t addr = (uint64_t)link + slide;
 
@@ -334,7 +423,27 @@ static int patch_symbols(uint8_t *data, size_t len, const char *syms_path,
         }
     }
 
-    /* 统计仍未定义的符号 */
+    /* Symbols absent from the table (fork managers) come from kallsyms. */
+    if (kallsyms_readable()) {
+        for (size_t i = 1; i < count; i++) {
+            uint8_t *e = data + symtab->off + (uint64_t)i * ELF_SYM_SIZE;
+            const char *sn;
+            uint64_t addr;
+
+            if (rd16(e + 6) != 0)
+                continue;
+            sn = safe_str(str_data, (size_t)strtab->size, rd32(e + 0));
+            if (!sn || !*sn)
+                continue;
+            if (kallsyms_lookup(sn, &addr) == 0) {
+                wr16(e + 6, SHN_ABS);
+                wr64(e + 8, addr);
+                patched++;
+            }
+        }
+    }
+
+    /* Count symbols that are still undefined. */
     for (size_t i = 1; i < count; i++) {
         const uint8_t *e = data + symtab->off + (uint64_t)i * ELF_SYM_SIZE;
 
@@ -353,20 +462,106 @@ out:
     return rc;
 }
 
+/* Header validation: format/kernel_release/symbol_count must agree with
+ * the file and the running kernel. */
+static int validate_syms_header(const char *path, const char *release,
+                                int *count_out, char *err, size_t errlen)
+{
+    FILE *sf;
+    char line[512];
+    char hdr_release[256] = "";
+    int format = -1;
+    int declared = -1;
+    int entries = 0;
+
+    sf = fopen(path, "r");
+    if (!sf) {
+        set_err(err, errlen, "syms_read");
+        return -1;
+    }
+    while (fgets(line, sizeof line, sf)) {
+        char *p = line;
+        char *colon;
+        char *key;
+        char *val;
+        char *end;
+
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == '#') {
+            colon = strchr(p, ':');
+            if (!colon)
+                continue;
+            *colon = '\0';
+            key = p + 1;
+            while (*key == ' ' || *key == '\t')
+                key++;
+            val = colon + 1;
+            while (*val == ' ' || *val == '\t')
+                val++;
+            end = val + strlen(val);
+            while (end > val && (end[-1] == '\n' || end[-1] == '\r' ||
+                                 end[-1] == ' ' || end[-1] == '\t'))
+                *--end = '\0';
+            if (!strcmp(key, "format"))
+                format = atoi(val);
+            else if (!strcmp(key, "kernel_release"))
+                snprintf(hdr_release, sizeof hdr_release, "%s", val);
+            else if (!strcmp(key, "symbol_count"))
+                declared = atoi(val);
+            continue;
+        }
+        if (*p == '\0' || *p == '\n' || *p == '\r')
+            continue;
+        entries++;
+    }
+    fclose(sf);
+
+    if (format != 1) {
+        set_err(err, errlen, "syms_format");
+        return -1;
+    }
+    if (!hdr_release[0]) {
+        set_err(err, errlen, "syms_no_release");
+        return -1;
+    }
+    if (strcmp(hdr_release, release) != 0) {
+        set_err(err, errlen, "syms_release");
+        return -1;
+    }
+    if (declared <= 0 || declared != entries) {
+        set_err(err, errlen, "syms_count");
+        return -1;
+    }
+    *count_out = entries;
+    return 0;
+}
+
+/* Pre-flight symbol-table check the exploit runs before any UAF. */
+int ko_syms_check(const char *path, const char *release, int *count_out,
+                  char *err, size_t errlen)
+{
+    return validate_syms_header(path, release, count_out, err, errlen);
+}
+
 /*
- * HOneClick 的 track_throne 补丁的等价实现：
- * 在 track_throne 内把引用 ksu_cred 的 "adrp x8, ksu_cred; ldr xN,[x8]"
- * 改成 "adrp x8, init_cred; add xN,x8,#0"，并把 LDR 的 LO12 重定位类型改成
- * ADD_ABS_LO12_NC；然后追加 init_cred 未定义符号给后面的 syms.txt 解析。
- * 这样 manager 的 track_throne 用 init_cred（uid 0/满能力）读包列表，
- * 不会因为 manager 签名/ksu_cred 识别失败而显示“未安装”。
+ * Equivalent of the manager-side track_throne patch: inside track_throne,
+ * rewrite the "adrp x8, ksu_cred; ldr xN,[x8]" reference into
+ * "adrp x8, <cred_symbol>; add xN,x8,#0" and change the LDR LO12
+ * relocation type to ADD_ABS_LO12_NC.  Append the cred symbol as an
+ * undefined symbol so the later syms.txt pass resolves it.  The manager's
+ * track_throne then reads the package list through the root credential
+ * (uid 0, full caps) instead of failing the ksu_cred check.
  *
- * realloc 可能搬移整个 buffer：所有指针都在每次 realloc 之后按偏移重新
- * 计算，成功后才把新指针交还给调用者。
+ * realloc may move the whole buffer: every pointer is recomputed from its
+ * offset after each realloc, and the new pointer is only handed back to
+ * the caller after the operation succeeds.
  */
 static int patch_track_throne(uint8_t **pdata, size_t *plen,
+                              const char *cred_symbol,
                               char *err, size_t errlen)
 {
+    size_t cred_len = cred_symbol ? strlen(cred_symbol) + 1 : 0;
     uint8_t *data = *pdata;
     size_t len = *plen;
     struct elf_file ef;
@@ -379,6 +574,10 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
     size_t relcount, relentsize, old_str_size, old_sym_size, new_sym_index;
     int patched = 0;
 
+    if (!cred_symbol || !*cred_symbol || cred_len > 64) {
+        set_err(err, errlen, "cred_symbol");
+        return -1;
+    }
     if (elf_parse(data, len, &ef, err, errlen) != 0)
         return -1;
 
@@ -436,7 +635,7 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
         free(ef.secs);
         return -1;
     }
-    /* symtab->link 才是符号名的真实字符串表。 */
+    /* symtab->link is the real string table for symbol names. */
     str_i = (int)ef.secs[sym_i].link;
     if (ef.secs[str_i].type == SHT_NOBITS ||
         !range_ok64((uint64_t)len, ef.secs[str_i].off,
@@ -478,7 +677,7 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
             track_size = rd64(e + 16);
         } else if (!strcmp(sn, "ksu_cred")) {
             ksu_idx = (int)i;
-        } else if (!strcmp(sn, "init_cred")) {
+        } else if (!strcmp(sn, cred_symbol)) {
             already = 1;
         }
     }
@@ -530,7 +729,7 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
         return 0;
     }
 
-    /* ldr xN,[x8]（imm12 必须为 0，后面才等价于 add xN,x8,#0）。 */
+    /* ldr xN,[x8] (imm12 must be 0, so the rewrite is add xN,x8,#0). */
     if (ldr_off > ef.secs[text_i].size ||
         ef.secs[text_i].size - ldr_off < 4) {
         set_err(err, errlen, "ldr_out_of_bounds");
@@ -566,10 +765,11 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
             return 0;
         }
 
-        /* 追加 init_cred 名字到 .strtab 的副本，并更新 section header。 */
+        /* Append the cred symbol name to the .strtab copy and update the
+         * section header. */
         {
             size_t new_str_off = *plen;
-            size_t add = old_str_size + 10;
+            size_t add = old_str_size + cred_len;
             uint8_t *grown;
             uint8_t *sh;
 
@@ -589,14 +789,15 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
             *plen = new_str_off + add;
             memcpy(data + new_str_off, data + ef.secs[str_i].off,
                    old_str_size);
-            memcpy(data + new_str_off + old_str_size, "init_cred", 9);
-            data[new_str_off + old_str_size + 9] = 0;
+            memcpy(data + new_str_off + old_str_size, cred_symbol,
+                   cred_len - 1);
+            data[new_str_off + old_str_size + cred_len - 1] = 0;
             sh = data + ef.shoff + (uint64_t)str_i * ef.shentsize;
             wr64(sh + 24, new_str_off);
-            wr64(sh + 32, old_str_size + 10);
+            wr64(sh + 32, old_str_size + cred_len);
         }
 
-        /* 追加 init_cred (GLOBAL/UNDEF) 到 .symtab 的副本。 */
+        /* Append the cred symbol (GLOBAL/UNDEF) to the .symtab copy. */
         {
             size_t new_sym_off = *plen;
             size_t add = old_sym_size + ELF_SYM_SIZE;
@@ -623,7 +824,7 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
                    old_sym_size);
             ne = data + new_sym_off + old_sym_size;
             memset(ne, 0, ELF_SYM_SIZE);
-            wr32(ne + 0, (uint32_t)old_str_size); /* init_cred name offset */
+            wr32(ne + 0, (uint32_t)old_str_size); /* cred symbol name offset */
             ne[4] = 1 << 4;                       /* GLOBAL / NOTYPE */
             wr16(ne + 6, 0);                      /* SHN_UNDEF */
             sh = data + ef.shoff + (uint64_t)sym_i * ef.shentsize;
@@ -631,7 +832,8 @@ static int patch_track_throne(uint8_t **pdata, size_t *plen,
             wr64(sh + 32, old_sym_size + ELF_SYM_SIZE);
         }
 
-        /* 改两条重定位指向新 init_cred，并把 LDR 改成 ADD。 */
+        /* Point both relocations at the new cred symbol and rewrite the
+         * LDR into an ADD. */
         {
             uint32_t add_insn = 0x91000000u | (rn << 5) | rd;
 
@@ -747,7 +949,8 @@ static int patch_noenforce(uint8_t *data, size_t len, char *err,
     return 0;
 }
 
-static int patch_vermagic(uint8_t **pdata, size_t *plen, const char *magic,
+static int patch_vermagic(uint8_t **pdata, size_t *plen, const char *release,
+                          char *magic_out, size_t magic_cap,
                           char *err, size_t errlen)
 {
     uint8_t *data = *pdata;
@@ -756,6 +959,8 @@ static int patch_vermagic(uint8_t **pdata, size_t *plen, const char *magic,
     int idx = -1;
     size_t old_off, old_size, magic_len, new_size, new_off, i;
     uint8_t *blob, *grown;
+    char magic[512];
+    char suffix[256] = "";
 
     if (elf_parse(data, len, &ef, err, errlen) != 0)
         return -1;
@@ -779,6 +984,34 @@ static int patch_vermagic(uint8_t **pdata, size_t *plen, const char *magic,
 
     old_off = (size_t)ef.secs[idx].off;
     old_size = (size_t)ef.secs[idx].size;
+    /* Derive the config-specific suffix (everything after the first space)
+     * from the module's current vermagic, so no device string is compiled
+     * into the patcher. */
+    for (i = 0; i + 9 < old_size; i++) {
+        if (memcmp(data + old_off + i, "vermagic=", 9) == 0) {
+            const uint8_t *v = data + old_off + i + 9;
+            size_t max = old_size - (i + 9);
+            size_t vl = strnlen((const char *)v, max);
+            const uint8_t *sp = memchr(v, ' ', vl);
+
+            if (sp) {
+                size_t sl = vl - (size_t)(sp - v);
+                if (sl >= sizeof suffix)
+                    sl = sizeof suffix - 1;
+                memcpy(suffix, sp, sl);
+                suffix[sl] = 0;
+            }
+            break;
+        }
+    }
+    if (strlen(release) + strlen(suffix) + 1 > sizeof magic) {
+        set_err(err, errlen, "vermagic_len");
+        free(ef.secs);
+        return -1;
+    }
+    snprintf(magic, sizeof magic, "%s%s", release, suffix);
+    if (magic_out && magic_cap)
+        snprintf(magic_out, magic_cap, "%s", magic);
     magic_len = strlen(magic);
     if (magic_len > SIZE_MAX - 10 || old_size > SIZE_MAX - 10 - magic_len) {
         set_err(err, errlen, "oom");
@@ -793,7 +1026,7 @@ static int patch_vermagic(uint8_t **pdata, size_t *plen, const char *magic,
         return -1;
     }
     memcpy(blob, data + old_off, old_size);
-    /* 旧 vermagic= -> zermagic= */
+    /* Rename the old vermagic= key to zermagic=. */
     for (i = 0; i + 9 <= old_size; i++) {
         if (memcmp(blob + i, "vermagic=", 9) == 0)
             memcpy(blob + i, "zermagic=", 9);
@@ -839,6 +1072,7 @@ int ko_patch_cli(int argc, char **argv)
     uint8_t *data;
     uint64_t slide;
     int patched = 0, missing = 0;
+    int syms_count = 0;
     char *tmp;
     size_t tmp_len;
     FILE *out;
@@ -846,14 +1080,22 @@ int ko_patch_cli(int argc, char **argv)
     int werr = 0;
 
     if (argc != 6) {
-        fprintf(stderr, "usage: %s <in.ko> <out.ko> <syms.txt> <slide_hex> <vermagic>\n", argv[0]);
+        fprintf(stderr, "usage: %s <in.ko> <out.ko> <syms.txt> <slide_hex> "
+                "<kernel_release>\n", argv[0]);
         return 2;
     }
     data = read_all(argv[1], &len);
     if (!data) { printf("ERR=read:%d\n", errno); return 1; }
     slide = strtoull(argv[4], NULL, 0);
 
-    if (patch_track_throne(&data, &len, err, sizeof err) != 0) {
+    if (validate_syms_header(argv[3], argv[5], &syms_count,
+                             err, sizeof err) != 0) {
+        printf("ERR=syms_header:%s\n", err);
+        free(data);
+        return 1;
+    }
+
+    if (patch_track_throne(&data, &len, "init_cred", err, sizeof err) != 0) {
         printf("ERR=track_throne:%s\n", err);
         free(data);
         return 1;
@@ -871,16 +1113,26 @@ int ko_patch_cli(int argc, char **argv)
         free(data);
         return 1;
     }
+    if (missing != 0) {
+        printf("ERR=symbols_missing:%d\n", missing);
+        free(data);
+        return 1;
+    }
+    if (patched == 0) {
+        printf("ERR=symbols_empty\n");
+        free(data);
+        return 1;
+    }
 
-    snprintf(vermagic, sizeof vermagic,
-             "%s SMP preempt mod_unload modversions aarch64", argv[5]);
-    if (patch_vermagic(&data, &len, vermagic, err, sizeof err) != 0) {
+    if (patch_vermagic(&data, &len, argv[5], vermagic, sizeof vermagic,
+                       err, sizeof err) != 0) {
         printf("ERR=vermagic:%s\n", err);
         free(data);
         return 1;
     }
 
-    /* 先写临时文件，全部成功后才 rename，失败时不发布半成品。 */
+    /* Write a temporary file first and rename only after every step
+     * succeeded, so a failure never publishes a partial module. */
     tmp_len = strlen(argv[2]) + 32;
     tmp = malloc(tmp_len);
     if (!tmp) {
@@ -921,6 +1173,7 @@ int ko_patch_cli(int argc, char **argv)
     }
     free(tmp);
     free(data);
-    printf("PATCHED=%d MISSING=%d VERMAGIC=%s\n", patched, missing, vermagic);
+    printf("PATCHED=%d MISSING=%d TABLE=%d VERMAGIC=%s\n",
+           patched, missing, syms_count, vermagic);
     return 0;
 }

@@ -1,23 +1,47 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-only
+ * Copyright (C) 2026 woshigenm <woshigenm@gmail.com>
+ */
+
 #ifndef KSU_BOOT_H
 #define KSU_BOOT_H
 
-/*
- * KernelSU bootstrap for the 5.15 endgame.
- *
- * The caller runs with fsuid 0 and the patched capability set while the
- * parent's AVC grant holds the shell domain's setenforce decision open,
- * so Enforcing is 0 for the finit_module call and restored right after.
- * The module is already patched by the parent (the loader's fsuid 0
- * cannot create files in /data/local/tmp); the load then skips the
- * ksu_file label, which does not exist before KernelSU is live.
- *
- * Returns 0 when the module is live and the ksud userspace was installed.
- */
-int ksu_boot_inline(unsigned long long slide, const char *syms_path);
+#include <stddef.h>
+#include "profile.h"
 
-/* Patch the KernelSU module for this boot into /data/local/tmp without
- * loading it.  The caller must still have a writable fsuid on that
- * directory; the loader later reuses the file. */
-int ksu_preprepare_module(unsigned long long slide, const char *syms_path);
+/*
+ * Boot KernelSU from an already-root, permissive process.
+ *
+ * The caller must pass the loaded runtime profile, must have uid 0 and the
+ * full capability set, and must have cleared selinux_state->enforcing (the
+ * mode's own escalation provides both).  Returns 0 when the module is live
+ * and the ksud userspace was installed; Enforcing is restored on every
+ * path.
+ */
+struct ksu_features {
+    int su_compat;       /* default 1 (verified 99491/98260 flow) */
+    int shell_adb_only;  /* default 0 */
+};
+
+int ksu_boot_inline(const struct cve99491_profile *prof,
+                    const struct ksu_features *feat,
+                    unsigned long long slide, const char *syms_path);
+
+/* Extract/cache ksud + kernelsu.ko under ksu_workdir without loading. */
+int ksu_cache_prepare(const struct cve99491_profile *prof);
+
+/* <ksu_workdir>/ko-syms-<uname release>.txt */
+void ksu_default_syms(const struct cve99491_profile *prof, char *buf,
+                      size_t size);
+
+/* `exp ksu-load` entry used by the no-tracefs fork/exec strategy: reads
+ * CVE99491_SLIDE / CVE99491_SYMS from the environment and runs the
+ * bootstrap in the exec'd child. */
+int ksu_load_main(const struct cve99491_profile *prof);
+
+/* `exp pm-probe [PACKAGE]`: binder-only diagnostic using the loaded
+ * profile's pm_* keys.  The package defaults to prof->ksu_manager; no
+ * UAF, markers or root are required. */
+int ksu_pm_probe(const struct cve99491_profile *prof, const char *package);
 
 #endif

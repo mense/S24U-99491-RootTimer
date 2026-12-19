@@ -107,7 +107,6 @@ fun AboutScreen(
             color = sub, fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
-
         Spacer(Modifier.height(28.dp))
 
         SectionCard("项目说明", card, ink, sub) {
@@ -115,11 +114,36 @@ fun AboutScreen(
                 "基于 CVE-2026-99491（Wacom uhid 释放后重用）的" +
                     "Android 本地提权工具，为 Samsung SM-S9280（e3q）DZK2 / 6.1.145 内核适配。\n\n" +
                     "利用链：uhid UAF → 受约束 8 字节写 → cap-only cred（仅写 capabilities，不改 uid，规避三星 KDP）" +
-                    "→ KernelSU v3.3.2 三星适配 ko/ksud late-load → 临时 root。",
+                    "→ KernelSU v3.3.2 三星适配 ko/ksud late-load → 临时 root。\n\n" +
+                    "源码已开源（App 壳 / payload / 内核适配 / 经验文档，不含二进制载荷）：",
                 color = ink.copy(alpha = 0.85f),
                 fontSize = 13.sp,
                 lineHeight = 21.sp
             )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.clickable {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/mense/S24U-99491-RootTimer")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.OpenInNew, null,
+                    tint = Accent, modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "github.com/mense/S24U-99491-RootTimer",
+                    color = Accent, fontSize = 12.5.sp
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
