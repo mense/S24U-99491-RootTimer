@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RootTimer">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:theme="@style/Theme.RootTimer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Shizuku UserService 不需要在 Manifest 里声明 <service>。
+            Shizuku 是通过 app_process 反射实例化 IShellService.Stub 的实现类，
+            进程由 UserServiceArgs.processNameSuffix 指定、由 Shizuku 以
+            shell(2000) 身份创建。声明成 <service> 反而会让系统按"本 App 的
+            组件"去解析，导致 Shizuku 起不来进程 / 回调不回来。
+        -->
+
+        <!-- Shizuku 授权 provider：必须声明，否则 checkSelfPermission 永远拿不到 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false" />
+    </application>
+
+</manifest>

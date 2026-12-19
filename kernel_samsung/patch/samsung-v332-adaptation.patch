@@ -1,0 +1,1148 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 86c0cc6..8cdf5eb 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -5,7 +5,6 @@ version = 4
+ [[package]]
+ name = "adb_client"
+ version = "3.1.1"
+-source = "git+https://github.com/KernelSU2/adb_client#d97a966435bebaa55017834869dec08150826aa7"
+ dependencies = [
+  "byteorder",
+  "log",
+@@ -44,7 +43,6 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+ [[package]]
+ name = "android-bootimg"
+ version = "0.1.0"
+-source = "git+https://github.com/5ec1cff/android_bootimg?rev=150425b027c76ea104c82e408571651f2181b2c2#150425b027c76ea104c82e408571651f2181b2c2"
+ dependencies = [
+  "anyhow",
+  "bytemuck",
+@@ -945,7 +943,6 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+ [[package]]
+ name = "java-properties"
+ version = "2.0.0"
+-source = "git+https://github.com/KernelSU2/java-properties.git?branch=master#42a4aa941b70ded2dd3be9e9f892471023e70229"
+ dependencies = [
+  "encoding_rs",
+  "lazy_static",
+@@ -986,7 +983,6 @@ dependencies = [
+ [[package]]
+ name = "kernlog"
+ version = "0.3.1"
+-source = "git+https://github.com/kstep/kernlog.rs#68caa7bf1e27baea35b00ebba786cafae0bca90f"
+ dependencies = [
+  "libc",
+  "log",
+@@ -1074,8 +1070,9 @@ checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
+ 
+ [[package]]
+ name = "libc"
+-version = "0.2.189"
+-source = "git+https://github.com/rust-lang/libc?rev=1a661633f11a261ff9c00b40875ef72f1cbec818#1a661633f11a261ff9c00b40875ef72f1cbec818"
++version = "0.2.191"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+ 
+ [[package]]
+ name = "libflate"
+@@ -1406,7 +1403,6 @@ dependencies = [
+ [[package]]
+ name = "prop-rs"
+ version = "0.2.0"
+-source = "git+https://github.com/KernelSU2/ksu_props?rev=f5c0e7385634e417092aee53611d9447033045de#f5c0e7385634e417092aee53611d9447033045de"
+ dependencies = [
+  "prost",
+ ]
+@@ -1414,7 +1410,6 @@ dependencies = [
+ [[package]]
+ name = "prop-rs-android"
+ version = "0.2.0"
+-source = "git+https://github.com/KernelSU2/ksu_props?rev=f5c0e7385634e417092aee53611d9447033045de#f5c0e7385634e417092aee53611d9447033045de"
+ dependencies = [
+  "libc",
+  "log",
+@@ -1584,7 +1579,6 @@ checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
+ [[package]]
+ name = "rustix"
+ version = "0.38.34"
+-source = "git+https://github.com/KernelSU2/rustix.git?rev=4a53fbc#4a53fbc7cb7a07cabe87125cc21dbc27db316259"
+ dependencies = [
+  "bitflags 2.13.2",
+  "errno 0.3.15",
+diff --git a/Cargo.toml b/Cargo.toml
+index 240ace2..685f52a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -16,8 +16,6 @@ edition = "2024"
+ anyhow = "1"
+ log = "0.4"
+ 
+-[patch.crates-io]
+-libc = { git = "https://github.com/rust-lang/libc", rev = "1a661633f11a261ff9c00b40875ef72f1cbec818" }
+ 
+ [profile.release]
+ strip = true
+@@ -27,3 +25,22 @@ panic = "abort"
+ 
+ [profile.release.package.ksud]
+ codegen-units = 1
++
++# ---- local path overrides for offline build (git mirrors) ----
++[patch."https://github.com/5ec1cff/android_bootimg"]
++android-bootimg = { path = "/mnt/d/workbuddy/ksu/deps/android_bootimg-src/android-bootimg" }
++
++[patch."https://github.com/KernelSU2/adb_client"]
++adb_client = { path = "/mnt/d/workbuddy/ksu/deps/adb_client/adb_client" }
++
++[patch."https://github.com/KernelSU2/java-properties.git"]
++java-properties = { path = "/mnt/d/workbuddy/ksu/deps/java-properties" }
++
++[patch."https://github.com/KernelSU2/ksu_props"]
++prop-rs-android = { path = "/mnt/d/workbuddy/ksu/deps/ksu_props/crates/prop-rs-android" }
++
++[patch."https://github.com/KernelSU2/rustix.git"]
++rustix = { path = "/mnt/d/workbuddy/ksu/deps/rustix" }
++
++[patch."https://github.com/kstep/kernlog.rs"]
++kernlog = { path = "/mnt/d/workbuddy/ksu/deps/kernlog" }
+diff --git a/kernel/Kbuild b/kernel/Kbuild
+index 67075a0..2f0cb99 100644
+--- a/kernel/Kbuild
++++ b/kernel/Kbuild
+@@ -1,5 +1,9 @@
+ kernelsu-objs := core/init.o
+ 
++kernelsu-objs += compat/samsung_kdp.o
++kernelsu-objs += compat/samsung_defex.o
++kernelsu-objs += compat/samsung_rkp.o
++
+ kernelsu-objs += feature/kernel_umount.o
+ kernelsu-objs += feature/module_blacklist.o
+ kernelsu-objs += feature/sulog.o
+@@ -57,6 +61,7 @@ kernelsu-objs += supercall/supercall.o
+ kernelsu-objs += feature/adb_root.o
+ 
+ kernelsu-objs += feature/selinux_hide.o
++kernelsu-objs += feature/selinux_hide_rkp.o
+ kernelsu-objs += feature/shell_su_adb_only.o
+ 
+ ifdef KBUILD_EXTMOD
+@@ -69,6 +74,12 @@ endif
+ ifeq ($(CONFIG_KSU_DEBUG),y)
+ ccflags-y += -DCONFIG_KSU_DEBUG=1
+ endif
++ifeq ($(CONFIG_KSU_SAMSUNG_KDP),y)
++ccflags-y += -DCONFIG_KSU_SAMSUNG_KDP=1
++endif
++ifeq ($(CONFIG_KSU_SAMSUNG_DEFEX),y)
++ccflags-y += -DCONFIG_KSU_SAMSUNG_DEFEX=1
++endif
+ ifeq ($(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER),y)
+ ccflags-y += -DCONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=1
+ endif
+@@ -170,9 +181,10 @@ $(eval KSU_VERSION=$(shell expr 30000 + $(KSU_GIT_VERSION)))
+ $(info -- KernelSU version: $(KSU_VERSION))
+ ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
+ else
+-# If there is no .git directory, use default version
+-$(warning "KSU_GIT_VERSION not defined! It is better to make KernelSU a git repository!")
+-ccflags-y += -DKSU_VERSION=16
++# 没有 .git 时的 fallback：主线 v3.3.2 的官方 versionCode 是 32767
++# （官方 APK KernelSU_v3.3.2_32767-release.apk；公式 30000 + 2767 commits）
++$(warning "KSU_GIT_VERSION not defined! using v3.3.2 fallback version 32767")
++ccflags-y += -DKSU_VERSION=32767
+ endif
+ 
+ KSU_NEW_DCACHE_FLUSH := $(shell grep -q __flush_dcache_area $(srctree)/arch/arm64/include/asm/cacheflush.h ; echo $$?)
+diff --git a/kernel/Kconfig b/kernel/Kconfig
+index 88e2281..9b844f3 100644
+--- a/kernel/Kconfig
++++ b/kernel/Kconfig
+@@ -43,4 +43,23 @@ config KSU_X86_PATCH_SYSCALL_DISPATCHER
+ 	  Dynamically patch x64's hardened syscall dispatcher to support syscall hooks. This is a
+ 	  replacement for a kernel source code patch, and is useful for x86_64 LKM mode.
+ 
++config KSU_SAMSUNG_KDP
++	bool "Samsung KDP credential support"
++	depends on KSU && ARM64
++	default n
++	help
++	  Install credentials through Samsung KDP read-only credential and PGD
++	  interfaces.  A device without those helpers keeps the standard credential
++	  path instead of failing the module load.
++
++config KSU_SAMSUNG_DEFEX
++	bool "Samsung DEFEX synchronization"
++	depends on KSU && ARM64 && KPROBES
++	default n
++	help
++	  Synchronize DEFEX credential state and bypass enforcement for a current
++	  task already running as root in the KernelSU SELinux domain, and for the
++	  task that loaded this module (which is DEFEX-visible before it enters
++	  that domain).
++
+ endmenu
+diff --git a/kernel/core/init.c b/kernel/core/init.c
+index 7c4daa9..d15bce6 100644
+--- a/kernel/core/init.c
++++ b/kernel/core/init.c
+@@ -8,6 +8,8 @@
+ #include <linux/moduleparam.h>
+ 
+ #include "policy/allowlist.h"
++#include "ksu_samsung_kdp.h"
++#include "ksu_samsung_rkp.h"
+ #include "policy/app_profile.h"
+ #include "policy/feature.h"
+ #include "klog.h" // IWYU pragma: keep
+@@ -29,6 +31,7 @@
+ #include "feature/module_blacklist.h"
+ #include "feature/shell_su_adb_only.h"
+ #include "infra/symbol_resolver.h"
++#include "compat/samsung_defex.h"
+ #include "preinit/preinit.h"
+ 
+ #if defined(__x86_64__) && !defined(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER)
+@@ -132,14 +135,33 @@ int __init kernelsu_init(void)
+         pr_alert("shell is allowed at init!");
+     }
+ 
++#ifdef CONFIG_KSU_SAMSUNG_KDP
++    pr_info("Samsung KDP credential reference handling enabled\n");
++#endif
++
++    /* Before anything that may replace a function: on an RKP target this is what makes
++     * ksu_patch_text() able to serve a function-pointer slot at all. */
++    pr_info("initializing symbol resolver\n");
++    ksu_init_symbol_resolver();
++
++    ksu_samsung_rkp_init();
++
++    ret = ksu_samsung_kdp_init();
++    if (ret)
++        return ret;
++
+     ksu_cred = prepare_creds();
+     if (!ksu_cred) {
+         pr_err("prepare cred failed!\n");
+         return -ENOSYS;
+     }
+ 
+-    pr_info("initializing symbol resolver\n");
+-    ksu_init_symbol_resolver();
++    ret = ksu_samsung_defex_init();
++    if (ret) {
++        put_cred(ksu_cred);
++        ksu_cred = NULL;
++        return ret;
++    }
+ 
+     ret = ksu_selinux_inode_init();
+     if (ret) {
+@@ -170,6 +192,14 @@ int __init kernelsu_init(void)
+         cache_sid();
+         setup_ksu_cred();
+ 
++        /* Samsung port: enable selinux_hide by default. backup_sepolicy is
++         * ready after apply_kernelsu_rules(); ksu_set_feature is idempotent
++         * (handler skips when already running) and manager toggle still works. */
++        {
++            int hide_ret = ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);
++            pr_info("late load: default selinux_hide=1 ret=%d\n", hide_ret);
++        }
++
+         // Grant current process (ksud late-load) root
+         // with KSU SELinux domain before enforcing SELinux, so it
+         // can continue to access /data/app etc. after enforcement.
+@@ -247,7 +277,11 @@ void __exit kernelsu_exit(void)
+     ksu_feature_exit();
+     ksu_module_blacklist_exit();
+ 
+-    put_cred(ksu_cred);
++    ksu_samsung_defex_exit();
++    /* After every layer that could have installed a branch: this restores the functions and
++     * then releases the stub page. */
++    ksu_samsung_rkp_exit();
++    ksu_put_cred(ksu_cred);
+ }
+ 
+ #if NEED_OWN_STACKPROTECTOR
+diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
+index 9d4dd6f..fc3d3eb 100644
+--- a/kernel/feature/selinux_hide.c
++++ b/kernel/feature/selinux_hide.c
+@@ -35,6 +35,8 @@
+ #include "ksu.h"
+ #include "policy/feature.h"
+ #include "hook/lsm_hook.h"
++#include "ksu_samsung_rkp.h"
++#include "feature/selinux_hide_rkp.h"
+ #include "util.h"
+ 
+ static DEFINE_MUTEX(selinux_hide_mutex);
+@@ -109,10 +111,12 @@ static write_op_fn orig_context_write, orig_access_write;
+ #define ksu_task_security_struct cred_security_struct
+ #endif
+ 
+-static ssize_t my_write_context(struct file *file, char *buf, size_t size)
++static ssize_t __nocfi my_write_context(struct file *file, char *buf, size_t size)
+ {
+     // apply to all app uids
+     if (likely(current_uid().val < 10000)) {
++        if (unlikely(!orig_context_write))
++            return -EIO;
+         return orig_context_write(file, buf, size);
+     }
+     char *canon = NULL;
+@@ -147,10 +151,12 @@ out:
+     return length;
+ }
+ 
+-static ssize_t my_write_access(struct file *file, char *buf, size_t size)
++static ssize_t __nocfi my_write_access(struct file *file, char *buf, size_t size)
+ {
+     // apply to all app uids
+     if (likely(current_uid().val < 10000)) {
++        if (unlikely(!orig_access_write))
++            return -EIO;
+         return orig_access_write(file, buf, size);
+     }
+     char *scon = NULL, *tcon = NULL;
+@@ -329,6 +335,8 @@ abort_change:
+     return error;
+ 
+ call_orig:
++    if (unlikely(!selinux_setprocattr_hook.original))
++        return -EIO;
+     return ((setprocattr_fn)selinux_setprocattr_hook.original)(name, value, size);
+ }
+ 
+@@ -507,7 +515,10 @@ out:
+ 
+ typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp);
+ static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
+-static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
++/* status hook 走 RKP branch patch（ko 加载时无条件执行，必须沿用已验证的 branch 路径），
++ * 因此经 stub 调用原函数，不能直接调 orig 也不能用 DIRECT 写槽位。 */
++static sel_open_handle_status_fn callthru_sel_open_handle_status;
++static int __nocfi my_sel_open_handle_status(struct inode *inode, struct file *filp)
+ {
+     if (likely(current_uid().val >= 10000 && ksu_selinux_hide_enabled)) {
+         void *data = fake_status;
+@@ -517,7 +528,10 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
+         }
+     }
+ 
+-    int ret = orig_sel_open_handle_status(inode, filp);
++    if (unlikely(!callthru_sel_open_handle_status))
++        return -EIO;
++
++    int ret = callthru_sel_open_handle_status(inode, filp);
+     if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !fake_status) {
+         initialize_fake_status();
+     }
+@@ -572,19 +586,42 @@ static int ksu_selinux_hide_enable()
+     pr_info("selinux_hide: context_write: 0x%lx [%pSb]\n", (unsigned long)*context_write, *context_write);
+     write_op_fn my = my_write_context;
+     orig_context_write = *context_write;
++    access_write = &selinux_write_op[SEL_ACCESS];
++    pr_info("selinux_hide: access_write: 0x%lx [%pSb]\n", (unsigned long)*access_write, *access_write);
++    orig_access_write = *access_write;
+     // Keep backup once hooks may run, including failed enable attempts
+     ksu_selinux_hide_keep_backup = true;
+-    ret = ksu_patch_text(context_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE);
++
++#if defined(CONFIG_KRETPROBES) && defined(__aarch64__)
++    if (ksu_samsung_rkp_active()) {
++        /* diabl0w jailbreak-compat path: kprobe the original functions rather than
++         * writing any rodata slot (Samsung RKP/EL2 WDT-resets on a slot write).
++         * setprocattr's original comes from kallsyms, not from the LSM table.
++         */
++        selinux_setprocattr_hook.original = find_kernel_symbol_exact("selinux_setprocattr");
++        if (!selinux_setprocattr_hook.original) {
++            pr_err("selinux_hide: selinux_setprocattr not found\n");
++            goto unhook;
++        }
++        ret = selinux_hide_rkp_init(orig_context_write, my_write_context, orig_access_write, my_write_access,
++                                    selinux_setprocattr_hook.original, my_setprocattr);
++        if (ret) {
++            pr_err("selinux_hide: init: RKP kprobe init err: %d\n", ret);
++            goto unhook;
++        }
++        return 0;
++    }
++#endif
++
++    // 非 RKP：强制直接写槽位（三星分支朴素路径），my_* 直接调 orig_*。
++    ret = ksu_patch_text(context_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE | KSU_PATCH_TEXT_DIRECT);
+     if (ret) {
+         pr_err("selinux_hide: init: patch_text context_write err: %d\n", ret);
+         goto unhook;
+     }
+ 
+-    access_write = &selinux_write_op[SEL_ACCESS];
+-    pr_info("selinux_hide: access_write: 0x%lx [%pSb]\n", (unsigned long)*access_write, *access_write);
+     my = my_write_access;
+-    orig_access_write = *access_write;
+-    ret = ksu_patch_text(access_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE);
++    ret = ksu_patch_text(access_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE | KSU_PATCH_TEXT_DIRECT);
+     if (ret) {
+         pr_err("selinux_hide: init: patch_text access_write err: %d\n", ret);
+         goto unhook;
+@@ -613,6 +650,18 @@ static void ksu_selinux_hide_unhook()
+ {
+     int ret;
+     ksu_lsm_unhook(&selinux_inode_setxattr_hook);
++
++#if defined(CONFIG_KRETPROBES) && defined(__aarch64__)
++    if (ksu_samsung_rkp_active()) {
++        /* kprobe 路径从未写过 write_op 槽位：只注销 probe，绝不写回原值。
++         * status_open 是 init 期用 branch patch 安装的，仍需按 RKP 路径恢复。 */
++        selinux_hide_rkp_exit();
++        orig_context_write = NULL;
++        orig_access_write = NULL;
++        selinux_setprocattr_hook.original = NULL;
++        goto restore_status;
++    }
++#endif
+     if (orig_context_write) {
+         ret =
+             ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
+@@ -628,6 +677,7 @@ static void ksu_selinux_hide_unhook()
+             pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
+         }
+     }
++restore_status:
+     if (sel_open_handle_status_slot && orig_sel_open_handle_status) {
+         ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
+                              sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
+@@ -713,18 +763,28 @@ static void hook_selinux_status_open()
+         }
+         sel_open_handle_status_slot = &ops->open;
+     }
++    orig_sel_open_handle_status = READ_ONCE(*sel_open_handle_status_slot);
+     sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
+-    orig_sel_open_handle_status = *sel_open_handle_status_slot;
++    /* 不传 DIRECT：走已验证的 RKP branch patch，避免 ko 加载时直接写槽位触发 WDT。 */
+     int ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
+     if (ret) {
+         pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
+         sel_open_handle_status_slot = NULL;
+         orig_sel_open_handle_status = NULL;
++        return;
+     }
++    if (ksu_samsung_rkp_active())
++        callthru_sel_open_handle_status =
++            (sel_open_handle_status_fn)ksu_samsung_rkp_get_stub(orig_sel_open_handle_status);
++    else
++        callthru_sel_open_handle_status = orig_sel_open_handle_status;
+ }
+ 
+ void __init ksu_selinux_hide_init()
+ {
++    /* 两个 LSM hook 走直接写槽位（三星分支朴素路径），绕开 RKP branch patch。 */
++    selinux_setprocattr_hook.direct_patch = true;
++    selinux_inode_setxattr_hook.direct_patch = true;
+     if (ksu_register_feature_handler(&selinux_hide_handler)) {
+         pr_err("Failed to register selinux_hide feature handler\n");
+     }
+@@ -742,6 +802,13 @@ void __exit ksu_selinux_hide_exit()
+     if (ksu_selinux_hide_running) {
+         ksu_selinux_hide_disable();
+         ksu_selinux_hide_running = false;
++    } else {
++        /*
++         * The status hook is installed by ksu_selinux_hide_init(), so it is still in place
++         * when the feature was never enabled.  Leaving it would keep a slot (or, on an RKP
++         * target, a branch) pointing into this module after it unloads.
++         */
++        ksu_selinux_hide_unhook();
+     }
+     mutex_unlock(&selinux_hide_mutex);
+     ksu_unregister_feature_handler(KSU_FEATURE_SELINUX_HIDE);
+diff --git a/kernel/hook/arm64/patch_memory.c b/kernel/hook/arm64/patch_memory.c
+index fdbb5de..777f225 100644
+--- a/kernel/hook/arm64/patch_memory.c
++++ b/kernel/hook/arm64/patch_memory.c
+@@ -6,6 +6,7 @@
+ #ifdef __aarch64__
+ 
+ #include "../patch_memory.h"
++#include "ksu_samsung_rkp.h"
+ #include "klog.h" // IWYU pragma: keep
+ #include "linux/cpumask.h"
+ #include "linux/gfp.h" // IWYU pragma: keep
+@@ -177,6 +178,15 @@ static int ksu_patch_text_cb(void *arg)
+ int ksu_patch_text(void *dst, void *src, size_t len, int flags)
+ {
+     int ret;
++    /*
++     * One shape survives on a target whose text and rodata are taken away at EL2, and it is
++     * the one most callers use: an 8-byte function-pointer slot.  It is not written at all -
++     * the function the slot points at gets a branch instead - so the slot stays read-only and
++     * every caller, the table included, reaches the replacement.
++     */
++    if (len == sizeof(void *) && ksu_samsung_rkp_active() && !(flags & KSU_PATCH_TEXT_DIRECT))
++        return ksu_samsung_rkp_branch_patch(dst, src);
++
+     struct patch_text_info info = {
+         .dst = dst,
+         .src = src,
+diff --git a/kernel/hook/arm64/syscall_hook.c b/kernel/hook/arm64/syscall_hook.c
+index f8d052c..c0bedc5 100644
+--- a/kernel/hook/arm64/syscall_hook.c
++++ b/kernel/hook/arm64/syscall_hook.c
+@@ -6,6 +6,7 @@
+ #include <linux/mutex.h>
+ #include <asm/cacheflush.h>
+ #include "infra/symbol_resolver.h"
++#include "ksu_samsung_rkp.h"
+ #include "../patch_memory.h"
+ #include "arch.h"
+ #include "klog.h" // IWYU pragma: keep
+@@ -28,8 +29,10 @@ static DEFINE_MUTEX(hooked_entries_lock);
+ static struct syscall_hook_entry hooked_entries[16];
+ static int hooked_count = 0;
+ 
+-static int patch_syscall_table(int nr, syscall_fn_t fn)
++static int patch_syscall_table(int nr, syscall_fn_t fn, syscall_fn_t *callthru)
+ {
++    int ret;
++
+     if (ksu_syscall_table == NULL)
+         return -ENOENT;
+     if (nr < 0 || nr >= __NR_syscalls)
+@@ -38,9 +41,22 @@ static int patch_syscall_table(int nr, syscall_fn_t fn)
+     pr_info("patch syscall %d, 0x%lx -> 0x%lx\n", nr, (unsigned long)READ_ONCE(ksu_syscall_table[nr]),
+             (unsigned long)fn);
+ 
+-    if (ksu_patch_text(&ksu_syscall_table[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
+-        pr_err("patch syscall %d failed\n", nr);
+-        return -EIO;
++    /*
++     * On a target that refuses the slot write (Samsung RKP) the slot keeps its value and the
++     * function it points at gets a branch instead.  @callthru is then handed the callable entry
++     * for the displaced original BEFORE that branch goes live, which is what keeps a wrapper that
++     * calls its saved original (ksu_sys_read/ksu_sys_fstat) out of an endless recursion.  The cast
++     * is the module's existing convention for function-pointer slots - ksu_patch_text() itself
++     * traffics in void* for the same reason.
++     */
++    if (callthru && ksu_samsung_rkp_active())
++        ret = ksu_samsung_rkp_branch_patch_callthru(&ksu_syscall_table[nr], &fn, (void **)callthru);
++    else
++        ret = ksu_patch_text(&ksu_syscall_table[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
++
++    if (ret) {
++        pr_err("patch syscall %d failed: %d\n", nr, ret);
++        return ret;
+     }
+ 
+     return 0;
+@@ -48,43 +64,51 @@ static int patch_syscall_table(int nr, syscall_fn_t fn)
+ 
+ // Direct syscall table patching: overwrite syscall_table[nr] with fn,
+ // save original to *old, and record for restoration at module exit.
+-void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
++int ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
+ {
++    int ret, i;
++    bool found = false;
++
+     if (ksu_syscall_table == NULL)
+-        return;
++        return -ENOENT;
+     if (nr < 0 || nr >= __NR_syscalls) {
+         pr_info("invalid nr: %d\n", nr);
+-        return;
++        return -EINVAL;
+     }
+ 
+     mutex_lock(&hooked_entries_lock);
+ 
+     syscall_fn_t orig = READ_ONCE(ksu_syscall_table[nr]);
+-    if (old)
+-        *old = orig;
+ 
+-    // Record for later restoration
+-    int i;
+-    bool found = false;
++    // Record for later restoration, but only after the patch succeeds.
+     for (i = 0; i < hooked_count; i++) {
+         if (hooked_entries[i].nr == nr) {
+             found = true;
+             break;
+         }
+     }
+-    if (!found) {
+-        if (hooked_count < ARRAY_SIZE(hooked_entries)) {
+-            hooked_entries[hooked_count].nr = nr;
+-            hooked_entries[hooked_count].orig = orig;
+-            hooked_count++;
+-        } else {
+-            pr_warn("hooked_entries full, cannot track syscall %d for restoration\n", nr);
+-        }
++    if (!found && hooked_count >= ARRAY_SIZE(hooked_entries)) {
++        pr_warn("hooked_entries full, cannot track syscall %d for restoration\n", nr);
++        mutex_unlock(&hooked_entries_lock);
++        return -ENOSPC;
+     }
+ 
+-    patch_syscall_table(nr, fn);
++    ret = patch_syscall_table(nr, fn, old);
++    if (ret) {
++        mutex_unlock(&hooked_entries_lock);
++        return ret;
++    }
++
++    if (old)
++        *old = orig;
++    if (!found) {
++        hooked_entries[hooked_count].nr = nr;
++        hooked_entries[hooked_count].orig = orig;
++        hooked_count++;
++    }
+ 
+     mutex_unlock(&hooked_entries_lock);
++    return 0;
+ }
+ 
+ // Restore syscall_table[nr] to its original value and remove from tracking list.
+@@ -101,7 +125,7 @@ void ksu_syscall_table_unhook(int nr)
+ 
+     for (i = 0; i < hooked_count; i++) {
+         if (hooked_entries[i].nr == nr) {
+-            patch_syscall_table(nr, hooked_entries[i].orig);
++            patch_syscall_table(nr, hooked_entries[i].orig, NULL);
+             // Remove entry by swapping with last
+             hooked_entries[i] = hooked_entries[--hooked_count];
+             mutex_unlock(&hooked_entries_lock);
+@@ -215,8 +239,20 @@ void __init ksu_syscall_hook_init(void)
+         return;
+     }
+ 
++    /*
++     * A target that refuses the slot write (Samsung RKP) gets a branch at the function the
++     * slot points at instead.  ksu_syscall_table_hook() now reports the real patch result,
++     * including the far-jump veneer path, so the old read-back + get_stub guess is no longer
++     * needed.  An inert dispatcher number is worse than none: the sys_enter redirect would
++     * hand every hooked syscall to ni_syscall and return -ENOSYS for the served uids.
++     */
++    if (ksu_syscall_table_hook(ni_slot, (syscall_fn_t)ksu_syscall_dispatcher, NULL)) {
++        pr_err("dispatcher unavailable at slot %d; syscall event hooks disabled\n", ni_slot);
++        ksu_dispatcher_nr = -1;
++        return;
++    }
+     ksu_dispatcher_nr = ni_slot;
+-    ksu_syscall_table_hook(ksu_dispatcher_nr, (syscall_fn_t)ksu_syscall_dispatcher, NULL);
++
+     pr_info("dispatcher installed at slot %d\n", ksu_dispatcher_nr);
+ }
+ 
+diff --git a/kernel/hook/lsm_hook.c b/kernel/hook/lsm_hook.c
+index 4598c6b..115f085 100644
+--- a/kernel/hook/lsm_hook.c
++++ b/kernel/hook/lsm_hook.c
+@@ -61,12 +61,13 @@ static void ksu_lsm_hook_untrack(struct ksu_lsm_hook *hook)
+     }
+ }
+ 
+-static int ksu_lsm_hook_patch_slot(void **slot, void *value)
++static int ksu_lsm_hook_patch_slot(void **slot, void *value, bool direct_patch)
+ {
+     void *patched = value;
+     int ret;
++    int flags = KSU_PATCH_TEXT_FLUSH_DCACHE | (direct_patch ? KSU_PATCH_TEXT_DIRECT : 0);
+ 
+-    ret = ksu_patch_text(slot, &patched, sizeof(patched), KSU_PATCH_TEXT_FLUSH_DCACHE);
++    ret = ksu_patch_text(slot, &patched, sizeof(patched), flags);
+     if (!ret)
+         smp_wmb();
+ 
+@@ -254,14 +255,14 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
+         goto out_unlock;
+     }
+ 
+-    if (ksu_lsm_hook_patch_slot(selected_slot, hook->replacement)) {
++    if (ksu_lsm_hook_patch_slot(selected_slot, hook->replacement, hook->direct_patch)) {
+         pr_err("lsm_hook: failed to patch %s\n", hook->head_name ?: "unknown");
+         ret = -EFAULT;
+         goto out_untrack;
+     }
+ 
+     if (ksu_lsm_hook_update_scall(selected_scall, hook->replacement)) {
+-        if (ksu_lsm_hook_patch_slot(selected_slot, selected_origin)) {
++        if (ksu_lsm_hook_patch_slot(selected_slot, selected_origin, hook->direct_patch)) {
+             pr_err("lsm_hook: failed to roll back %s after static call update failure\n", hook->head_name ?: "unknown");
+         }
+         ret = -EFAULT;
+@@ -367,10 +368,10 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
+ 
+     if (selected_origin) {
+         pr_info("patch func addr\n");
+-        ret = ksu_lsm_hook_patch_slot(selected_slot, hook->replacement);
++        ret = ksu_lsm_hook_patch_slot(selected_slot, hook->replacement, hook->direct_patch);
+     } else {
+         pr_info("patch head->first\n");
+-        ret = ksu_lsm_hook_patch_slot(selected_slot, &hook->list);
++        ret = ksu_lsm_hook_patch_slot(selected_slot, &hook->list, hook->direct_patch);
+     }
+ 
+     if (ret) {
+@@ -418,7 +419,7 @@ void ksu_lsm_unhook(struct ksu_lsm_hook *hook)
+         pr_info("unhook patch slot\n");
+     }
+ #endif
+-    if (ksu_lsm_hook_patch_slot(slot, hook->original)) {
++    if (ksu_lsm_hook_patch_slot(slot, hook->original, hook->direct_patch)) {
+         pr_err("lsm_hook: failed to restore %s\n", hook->head_name ?: "unknown");
+         mutex_unlock(&ksu_lsm_hook_lock);
+         return;
+@@ -426,7 +427,7 @@ void ksu_lsm_unhook(struct ksu_lsm_hook *hook)
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+     if (ksu_lsm_hook_update_scall(hook->scall, hook->original)) {
+-        if (ksu_lsm_hook_patch_slot(slot, hook->replacement))
++        if (ksu_lsm_hook_patch_slot(slot, hook->replacement, hook->direct_patch))
+             pr_err("lsm_hook: failed to reapply %s after static call restore failure\n", hook->head_name ?: "unknown");
+         mutex_unlock(&ksu_lsm_hook_lock);
+         return;
+diff --git a/kernel/hook/lsm_hook.h b/kernel/hook/lsm_hook.h
+index 7389578..6c15e84 100644
+--- a/kernel/hook/lsm_hook.h
++++ b/kernel/hook/lsm_hook.h
+@@ -29,6 +29,8 @@ struct ksu_lsm_hook {
+     // (because none of lsm hook it), then we can find task_alloc and set offset
+     // to 1
+     int offset;
++    /* 三星 RKP 目标上强制直接写槽位，绕开 branch patch（selinux_hide 用）。 */
++    bool direct_patch;
+ };
+ 
+ // clang-format off
+diff --git a/kernel/hook/patch_memory.h b/kernel/hook/patch_memory.h
+index 0814d5f..5abceb3 100644
+--- a/kernel/hook/patch_memory.h
++++ b/kernel/hook/patch_memory.h
+@@ -25,6 +25,9 @@
+ 
+ #define KSU_PATCH_TEXT_FLUSH_DCACHE 1
+ #define KSU_PATCH_TEXT_FLUSH_ICACHE 2
++/* 三星 RKP 目标上强制走直接写槽位（fixmap/stop_machine），绕开 branch patch。
++ * 仅用于 selinux_hide 这类已验证直接写可用的 hook；syscall hook 不要用它。 */
++#define KSU_PATCH_TEXT_DIRECT 4
+ 
+ unsigned long phys_from_virt(unsigned long addr, int *err);
+ int ksu_patch_text(void *dst, void *src, size_t len, int flags);
+diff --git a/kernel/hook/riscv64/syscall_hook.c b/kernel/hook/riscv64/syscall_hook.c
+index 1eaf2cd..5a879b7 100644
+--- a/kernel/hook/riscv64/syscall_hook.c
++++ b/kernel/hook/riscv64/syscall_hook.c
+@@ -51,13 +51,13 @@ static int patch_syscall_table(int nr, syscall_fn_t fn)
+ 
+ // Direct syscall table patching: overwrite syscall_table[nr] with fn,
+ // save original to *old, and record for restoration at module exit.
+-void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
++int ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
+ {
+     if (ksu_syscall_table == NULL)
+-        return;
++        return -ENOENT;
+     if (nr < 0 || nr >= __NR_syscalls) {
+         pr_info("invalid nr: %d\n", nr);
+-        return;
++        return -EINVAL;
+     }
+ 
+     mutex_lock(&hooked_entries_lock);
+@@ -88,6 +88,7 @@ void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
+     patch_syscall_table(nr, fn);
+ 
+     mutex_unlock(&hooked_entries_lock);
++    return 0;
+ }
+ 
+ // Restore syscall_table[nr] to its original value and remove from tracking list.
+diff --git a/kernel/hook/syscall_hook.h b/kernel/hook/syscall_hook.h
+index d4921bf..f79cf98 100644
+--- a/kernel/hook/syscall_hook.h
++++ b/kernel/hook/syscall_hook.h
+@@ -39,7 +39,8 @@ bool ksu_has_syscall_hook(int nr);
+ // Saves the original handler to *@old (if non-NULL) and records the entry
+ // for restoration at module exit. Use this for boot-time hooks that replace
+ // a real syscall entry (e.g. ksud hooking __NR_execve/__NR_read/__NR_fstat).
+-void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old);
++// Returns 0 on success, -ENOENT/-EINVAL/-ENOSPC or the patch error on failure.
++int ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old);
+ 
+ // Restore syscall_table[@nr] to its original value recorded by
+ // ksu_syscall_table_hook(), and remove the entry from the tracking list.
+diff --git a/kernel/hook/tp_marker.c b/kernel/hook/tp_marker.c
+index 61935e3..3721072 100644
+--- a/kernel/hook/tp_marker.c
++++ b/kernel/hook/tp_marker.c
+@@ -7,6 +7,7 @@
+ #include <linux/sched/task.h>
+ 
+ #include "policy/allowlist.h"
++#include "ksu_samsung_kdp.h"
+ #include "selinux/selinux.h"
+ 
+ // Tracepoint registration count management
+@@ -95,7 +96,7 @@ void ksu_mark_running_process_locked(void)
+         } else {
+             ksu_clear_task_tracepoint_flag(t);
+         }
+-        put_cred(cred);
++        ksu_put_cred(cred);
+     }
+     read_unlock(&tasklist_lock);
+ }
+diff --git a/kernel/hook/x86_64/syscall_hook.c b/kernel/hook/x86_64/syscall_hook.c
+index b875f06..232764d 100644
+--- a/kernel/hook/x86_64/syscall_hook.c
++++ b/kernel/hook/x86_64/syscall_hook.c
+@@ -53,13 +53,13 @@ static int patch_syscall_table(int nr, sys_call_ptr_t fn)
+ 
+ // Direct syscall table patching: overwrite syscall_table[nr] with fn,
+ // save original to *old, and record for restoration at module exit.
+-void ksu_syscall_table_hook(int nr, sys_call_ptr_t fn, sys_call_ptr_t *old)
++int ksu_syscall_table_hook(int nr, sys_call_ptr_t fn, sys_call_ptr_t *old)
+ {
+     if (ksu_syscall_table == NULL)
+-        return;
++        return -ENOENT;
+     if (nr < 0 || nr >= __NR_syscalls) {
+         pr_info("invalid nr: %d\n", nr);
+-        return;
++        return -EINVAL;
+     }
+ 
+     mutex_lock(&hooked_entries_lock);
+@@ -90,6 +90,7 @@ void ksu_syscall_table_hook(int nr, sys_call_ptr_t fn, sys_call_ptr_t *old)
+     patch_syscall_table(nr, fn);
+ 
+     mutex_unlock(&hooked_entries_lock);
++    return 0;
+ }
+ 
+ // Restore syscall_table[nr] to its original value and remove from tracking list.
+diff --git a/kernel/include/uapi b/kernel/include/uapi
+deleted file mode 120000
+index 8fd1b18..0000000
+--- a/kernel/include/uapi
++++ /dev/null
+@@ -1 +0,0 @@
+-../../uapi
+\ No newline at end of file
+diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
+index 10d0326..507fa0b 100644
+--- a/kernel/policy/app_profile.c
++++ b/kernel/policy/app_profile.c
+@@ -18,6 +18,8 @@
+ #include "selinux/selinux.h"
+ #include "infra/su_mount_ns.h"
+ #include "hook/tp_marker.h"
++#include "compat/samsung_defex.h"
++#include "ksu_samsung_kdp.h"
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 7, 0)
+ static struct group_info root_groups = { .usage = REFCOUNT_INIT(2) };
+@@ -187,6 +189,7 @@ int escape_with_root_profile(void)
+     // on older kernels, per-UID process accounting lives in user_struct.
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 14, 0)
+     if (set_cred_ucounts(cred)) {
++        ret = -ENOMEM;
+         goto out_abort_creds;
+     }
+ #endif
+@@ -202,22 +205,28 @@ int escape_with_root_profile(void)
+     setup_groups(profile, cred);
+     setup_selinux(profile->selinux_domain, cred);
+ 
+-    commit_creds(cred);
++    ret = ksu_samsung_kdp_commit_creds(cred);
++    if (ret) {
++        pr_err("Samsung KDP credential install failed: %d\n", ret);
++    } else {
++        ksu_samsung_defex_sync_current();
+ 
+-    disable_seccomp();
++        disable_seccomp();
+ 
+-    if (profile->flags & FLAG_KSU_NO_NEW_PRIVS) {
+-        set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
+-    }
++        if (profile->flags & FLAG_KSU_NO_NEW_PRIVS) {
++            set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
++        }
+ 
+-    for_each_thread (p, t) {
+-        ksu_set_task_tracepoint_flag(t);
+-    }
++        for_each_thread (p, t) {
++            ksu_set_task_tracepoint_flag(t);
++        }
+ 
+-    setup_mount_ns(profile->namespaces);
+-    ksu_put_root_profile(profile);
+-    return 0;
++        setup_mount_ns(profile->namespaces);
++        ksu_put_root_profile(profile);
++        return 0;
++    }
+ 
++    /* KDP failure falls through to the common abort path. */
+ out_abort_creds:
+     if (profile)
+         ksu_put_root_profile(profile);
+@@ -235,6 +244,7 @@ void escape_to_root_for_init(void)
+ 
+     setup_selinux(KERNEL_SU_CONTEXT, cred);
+     commit_creds(cred);
++    ksu_samsung_defex_sync_current();
+ }
+ 
+ void __init ksu_app_profile_init(void)
+diff --git a/kernel/runtime/ksud_integration.c b/kernel/runtime/ksud_integration.c
+index 67cd908..dca019e 100644
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -588,8 +588,14 @@ void ksu_execveat_hook_ksud(const struct pt_regs *regs)
+     ksu_execve_hook_ksud_common(filename_user, argv_user);
+ }
+ 
++/*
++ * __nocfi: on the RKP route these two are handed a stub that lives in a module_alloc'd
++ * page, and an indirect call to an address no module owns fails the CFI check - the
++ * kernel panics.  Dropping the check is what makes the stub callable, the same way the
++ * replacements KSU installs by address are marked.
++ */
+ static long (*orig_sys_read)(const struct pt_regs *regs);
+-static long ksu_sys_read(const struct pt_regs *regs)
++static long __nocfi ksu_sys_read(const struct pt_regs *regs)
+ {
+     unsigned int fd = PT_REGS_SYSCALL_PARM1(regs);
+     char __user **buf_ptr = (char __user **)&PT_REGS_PARM2(regs);
+@@ -600,7 +606,7 @@ static long ksu_sys_read(const struct pt_regs *regs)
+ }
+ 
+ static long (*orig_sys_fstat)(const struct pt_regs *regs);
+-static long ksu_sys_fstat(const struct pt_regs *regs)
++static long __nocfi ksu_sys_fstat(const struct pt_regs *regs)
+ {
+     unsigned int fd = PT_REGS_SYSCALL_PARM1(regs);
+     void __user *statbuf = (void __user *)PT_REGS_PARM2(regs);
+@@ -682,6 +688,13 @@ void __init ksu_ksud_init()
+     ksu_syscall_table_hook(__NR_read, ksu_sys_read, &orig_sys_read);
+     ksu_syscall_table_hook(__NR_fstat, ksu_sys_fstat, &orig_sys_fstat);
+ 
++    /*
++     * Nothing to fix up afterwards: on an RKP target the slot is not written and the branch
++     * helper publishes the callable entry for the displaced original into orig_sys_read /
++     * orig_sys_fstat itself, before the branch goes live.  A second lookup here would be both
++     * redundant and late - the late part is what used to be a window.
++     */
++
+     ret = register_kprobe(&input_event_kp);
+     pr_info("ksud: input_event_kp: %d\n", ret);
+ 
+diff --git a/userspace/ksud/src/late_load.rs b/userspace/ksud/src/late_load.rs
+index fda8ccb..1cfe2e6 100644
+--- a/userspace/ksud/src/late_load.rs
++++ b/userspace/ksud/src/late_load.rs
+@@ -1,7 +1,7 @@
+ use anyhow::{Context, Result};
+ use log::{info, warn};
+ use rustix::cstr;
+-use std::{process::Command, time::Instant};
++use std::time::Instant;
+ 
+ use crate::module::{ScriptWait, handle_updated_modules, prune_modules};
+ use crate::{assets, defs, init_event, metamodule, restorecon, utils};
+@@ -35,11 +35,14 @@ fn dump_process_info(label: &str) {
+     );
+ }
+ 
+-pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Result<()> {
+-    utils::daemonize(false)?;
++pub fn run(_package_name: &String, kmi: Option<String>, allow_shell: bool) -> Result<()> {
+     info!("late-load command triggered!");
+     dump_process_info("late-load start");
+ 
++    // Copy the daemon before loading the module changes this process's
++    // security context. The remaining install steps require KernelSU policy.
++    utils::stage_daemon_from("/data/local/tmp/.ksud-stage").context("Failed to stage ksud")?;
++
+     // 1. Check if KernelSU is already loaded
+     if ksuinit::has_kernelsu() {
+         info!("KernelSU already loaded, skip loading ko");
+@@ -58,11 +61,17 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Res
+ 
+         // 4. Load kernelsu.ko from memory with manual relocation
+         info!("Loading kernelsu.ko for KMI {kmi}...");
+-        // bundled flag is meaningless in jailbreak mode since we can't flash boot to update it.
++        // Upstream leaves `bundled` off here because jailbreak mode cannot flash boot, so there
++        // is no bundled LKM for the manager to update.  This fork loads its own kernel from the
++        // same kit that installs the manager, and that flag is exactly what the manager turns
++        // into its "custom LKM" badge (HomeUiState.showCustomLkmBadge) and into the LKM-update
++        // card - so report it bundled.  `bundled` is a module parameter the kernel already
++        // provides (kernel/core/init.c: module_param_named(bundled, ...)), so nothing else has
++        // to change and a plain `insmod` still reports the honest default.
+         let params = if allow_shell {
+-            cstr!("allow_shell=1")
++            cstr!("allow_shell=1 bundled=1")
+         } else {
+-            cstr!("")
++            cstr!("bundled=1")
+         };
+         ksuinit::load_module(&ko_data, params).context("Failed to load kernelsu.ko")?;
+         info!("kernelsu.ko loaded successfully!");
+@@ -82,7 +91,7 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Res
+         warn!("clear temp configs failed: {e}");
+     }
+ 
+-    utils::install(None, None).context("Failed to install ksud")?;
++    utils::finish_install(None, None).context("Failed to finish ksud installation")?;
+ 
+     crate::hot_install::clean_trash();
+ 
+@@ -137,18 +146,5 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Res
+     // 13. Execute boot-completed stage scripts (non-blocking)
+     init_event::run_stage("boot-completed", ScriptWait::NoWait);
+ 
+-    // 14. Restart Manager so it gets a fresh ksu fd from the newly loaded kernel module
+-    info!("Restarting KernelSU Manager {package_name}...");
+-    let _ = Command::new("am")
+-        .args(["force-stop", package_name])
+-        .status();
+-    let _ = Command::new("am")
+-        .args([
+-            "start",
+-            "-n",
+-            &format!("{package_name}/me.weishu.kernelsu.ui.MainActivity"),
+-        ])
+-        .status();
+-
+     Ok(())
+ }
+diff --git a/userspace/ksud/src/utils.rs b/userspace/ksud/src/utils.rs
+index 39a1800..f3f05f7 100644
+--- a/userspace/ksud/src/utils.rs
++++ b/userspace/ksud/src/utils.rs
+@@ -1,6 +1,7 @@
+ use anyhow::{Context, Error, Ok, Result, bail};
+-use rustix::fs::{Mode, OFlags, open};
++use rustix::fs::{Mode, OFlags, chown, open};
+ use rustix::process::setpgid;
++use rustix::thread::{Gid, Uid};
+ use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout};
+ use std::{
+     ffi::{CStr, CString, c_char, c_void},
+@@ -17,6 +18,7 @@ use crate::defs::KSU_TEMP_BACKUP_DIR_NAME;
+ use crate::{assets, boot_patch, defs, ksucalls, module, restorecon};
+ #[allow(unused_imports)]
+ use std::fs::{Permissions, set_permissions};
++use std::os::unix::fs::MetadataExt;
+ use std::os::unix::prelude::PermissionsExt;
+ 
+ use std::path::PathBuf;
+@@ -230,7 +232,7 @@ fn link_ksud_to_bin() -> Result<()> {
+     Ok(())
+ }
+ 
+-pub fn install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Result<()> {
++pub fn stage_daemon() -> Result<()> {
+     ensure_dir_exists(defs::ADB_DIR)?;
+     let _ = std::fs::remove_file(defs::DAEMON_PATH);
+     std::fs::copy(
+@@ -239,6 +241,66 @@ pub fn install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Resul
+         "/proc/self/exe",
+         defs::DAEMON_PATH,
+     )?;
++
++    Ok(())
++}
++
++/// Move a daemon that late-load staged elsewhere into place.
++///
++/// late-load has to install ksud BEFORE it loads kernelsu.ko: loading the module switches this
++/// process into the KernelSU SELinux domain, and the copy into /data/adb/ksud is refused from
++/// there (the destination is left as a zero-byte file).  The kit therefore stages the binary
++/// while it still has the bootstrap context, and this renames it onto the same filesystem.
++///
++/// A caller that stages nothing (DFRoot's bootstrap, Magica) is already running the daemon it
++/// wants installed, so that case falls back to copying /proc/self/exe - still before the module
++/// load, so still from the bootstrap context.
++pub fn stage_daemon_from(staged_exe: impl AsRef<Path>) -> Result<()> {
++    let staged = staged_exe.as_ref();
++    ensure_dir_exists(defs::ADB_DIR)?;
++
++    if std::fs::symlink_metadata(staged).is_err() {
++        return stage_daemon();
++    }
++
++    // The staged binary sits in a shell-writable directory, so only take a root-owned regular
++    // file that nobody else can rewrite: rename(2) moves a symlink as a symlink, and the
++    // chown/chmod below follow it.
++    let meta = std::fs::symlink_metadata(staged)
++        .with_context(|| format!("Failed to stat staged daemon {}", staged.display()))?;
++    if !meta.is_file() || meta.uid() != 0 || (meta.mode() & 0o022) != 0 {
++        bail!(
++            "Refusing to install {} as the daemon: not a root-owned regular file",
++            staged.display()
++        );
++    }
++
++    // rename(2) replaces the destination atomically, so a stage that cannot happen leaves the
++    // previous daemon in place instead of removing it first.
++    std::fs::rename(staged, defs::DAEMON_PATH).with_context(|| {
++        format!(
++            "Failed to rename {} to {}",
++            staged.display(),
++            defs::DAEMON_PATH
++        )
++    })?;
++
++    // Re-check what actually landed: the chown/chmod below follow symlinks.
++    let meta = std::fs::symlink_metadata(defs::DAEMON_PATH)
++        .with_context(|| format!("Failed to stat {}", defs::DAEMON_PATH))?;
++    if !meta.is_file() {
++        let _ = std::fs::remove_file(defs::DAEMON_PATH);
++        bail!("Refusing to keep a non-regular file at {}", defs::DAEMON_PATH);
++    }
++
++    chown(defs::DAEMON_PATH, Some(Uid::ROOT), Some(Gid::ROOT))?;
++    #[cfg(unix)]
++    set_permissions(defs::DAEMON_PATH, Permissions::from_mode(0o755))?;
++
++    Ok(())
++}
++
++pub fn finish_install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Result<()> {
+     restorecon::lsetfilecon(defs::DAEMON_PATH, restorecon::KSU_CON)?;
+     // install binary assets
+     assets::ensure_binaries(false).with_context(|| "Failed to extract assets")?;
+@@ -276,6 +338,11 @@ pub fn install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Resul
+     Ok(())
+ }
+ 
++pub fn install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Result<()> {
++    stage_daemon()?;
++    finish_install(libadbroot, data_path)
++}
++
+ pub fn uninstall(package_name: &str) -> Result<()> {
+     if Path::new(defs::MODULE_DIR).exists() {
+         println!("- Uninstall modules..");
+@@ -321,10 +388,6 @@ pub fn daemonize_with<F: FnOnce() -> Result<()>>(use_init_pgrp: bool, configure:
+     Ok(())
+ }
+ 
+-pub fn daemonize(use_init_pgrp: bool) -> Result<()> {
+-    daemonize_with(use_init_pgrp, || Ok(()))
+-}
+-
+ pub fn create_daemon(use_init_pgrp: bool) -> Result<bool> {
+     create_daemon_with(use_init_pgrp, || Ok(()))
+ }

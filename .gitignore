@@ -1,0 +1,21 @@
+# 构建产物 / 缓存
+build/
+app/build/
+.gradle/
+.kotlin/
+local.properties
+
+# 签名密钥（绝不提交）
+signing/
+*.jks
+*.keystore
+
+# 本地备份（含旧版本源码与历史产物，不发布）
+backups/
+
+# 原生库（本项目无 NDK 源码）
+app/src/main/jniLibs/
+
+# 漏洞利用载荷二进制：只发源码，不附 exp / ko / ksud / 符号表 / profile
+app/src/main/assets/*
+!app/src/main/assets/.gitkeep

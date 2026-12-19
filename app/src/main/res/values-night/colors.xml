@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS 风格自绘开关（IosSwitch.java 通过 getIdentifier 读取） -->
+    <color name="switch_track_on">#30D158</color>
+    <color name="switch_track_off">#39393D</color>
+</resources>

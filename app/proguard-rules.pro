@@ -1,0 +1,2 @@
+-keep class com.kyant.backdrop.** { *; }
+-keep class rikka.shizuku.** { *; }
