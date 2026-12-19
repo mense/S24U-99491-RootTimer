@@ -92,7 +92,7 @@ cp -r <本仓库>/kernel_samsung/new-files/* .
 JDK 17+、Android SDK platform 37、Gradle wrapper 8.13（已随仓库）。
 
 ```bash
-# 先把 5 个载荷二进制放入 app/src/main/assets/（文件名见下）
+# 先把除 profile 外的 4 个载荷二进制放入 app/src/main/assets/（文件名见下）
 ./gradlew :app:assembleRelease
 ```
 
