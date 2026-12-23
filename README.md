@@ -1,8 +1,8 @@
 # S24U 99491 Root · 源码级开源
 
-CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 Ultra（SM-S9280 / e3q）/ DZK2 / 内核 `6.1.145-android14-11-3254743-abS9280ZCS6DZK2`** 上的完整移植：**利用源码 + KernelSU 三星适配 + 一键 App 壳 + 研究经验文档**。
+CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 Ultra（SM-S9280 / e3q）** 上的完整移植：**利用源码 + KernelSU 三星适配 + 一键 App 壳 + 研究经验文档**。v3.0 起支持多版本 ROM 共存，App 按系统构建自动加载对应定标资产。
 
-> **源码级开源**：本仓库含源代码、patch、文档与 **DZK2 定标 profile（`profile_main.json`）**，**不含任何编译好的二进制载荷**（exp / kernelsu.ko / ksud / 符号表 / APK）。构建可运行成品需自行准备这些二进制并放入 `app/src/main/assets/`（见下文）。
+> **源码级开源**：本仓库含源代码、patch、文档与 **已定标 profile（`profile_main.json` / `profile_ezk5.json`）**，**不含任何编译好的二进制载荷**（exp / kernelsu.ko / ksud / 符号表）。构建可运行成品需自行准备这些二进制并放入 `app/src/main/assets/`（见下文）；现成成品 APK 见 Releases。
 >
 > ⚠️ 仅供自有设备的授权安全研究。触发 UAF 可能导致内核 panic / 死机 / 重启；Root 为临时性（重启即失效），不写分区、不持久化。使用风险自负。
 
@@ -15,7 +15,7 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 │       ├── java/com/k/roottimer/  入口、提权状态机、设备门禁、运行记录
 │       ├── aidl/                   ShellService AIDL
 │       ├── res/                    图标 / 主题 / 字符串
-│       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 profile_main.json + .gitkeep）
+│       └── assets/                 ⚠️ 载荷二进制（本仓库不含，仅 profile_main.json / profile_ezk5.json + .gitkeep）
 ├── payload/                      漏洞利用源码（C）
 │   ├── src/
 │   │   ├── exp.c                  ★ 最终版：DZK2 UAF 提权（全链 + cap-only cred + KSU late-load）
@@ -56,6 +56,17 @@ CVE-2026-99491（Wacom HID sibling `touch_input` UAF）在 **Samsung Galaxy S24 
 | 架构 | arm64，SELinux 常态 Enforcing，shell domain 下 uhid 写 + evdev 读 + tracefs |
 | 验证 | `su -c id` → uid 0 / `u:r:ksu:s0`；重启即失效 |
 
+## 支持的内核版本（v3.0 多版本共存）
+
+App 读取 `ro.build.version.incremental` 与 `uname -r`，**双源命中同一变体**后自动加载对应 profile 与 ko 符号表；`exp99491_main` / `kernelsu_v332.ko` / `ksud_v332` 两版共用，ko 不随 ROM 版本改动。
+
+| 变体 | 内核 | 构建号 | ROM | profile | 状态 |
+|---|---|---|---|---|---|
+| DZK2 | `6.1.145-android14-11-3254743-abS9280ZCS6DZK2` | `S9280ZCS6DZK2` | OneUI 8 | `profile_main.json` | 已实测跑通 |
+| EZK5 | `6.1.162-android14-11-3610365-abS9280ZCU6EZK5` | `S9280ZCU6EZK5` | OneUI 9 / Android 17 | `profile_ezk5.json` | 已实测跑通 |
+
+新增固件须先从 `boot.img` 离线提取 kallsyms + BTF 重定标出 profile 与 256 项 ko 符号表（含 `init_cred`），再在 `DeviceInfo.SUPPORTED_VARIANTS` 增加一项；不能只往白名单加字符串。
+
 ## 构建
 
 ### 1. payload（exp）
@@ -92,19 +103,21 @@ cp -r <本仓库>/kernel_samsung/new-files/* .
 JDK 17+、Android SDK platform 37、Gradle wrapper 8.13（已随仓库）。
 
 ```bash
-# 先把除 profile 外的 4 个载荷二进制放入 app/src/main/assets/（文件名见下）
+# 先把除 profile 外的 4 个载荷二进制（及对应变体的 ko 符号表）放入 app/src/main/assets/（文件名见下）
 ./gradlew :app:assembleRelease
 ```
 
-`Engine.kt` 的 `deploy()` 从 assets 读取并落地到 `/data/local/tmp/cve99491/`：
+`Engine.kt` 的 `deploy()` 从 assets 读取并落地到 `/data/local/tmp/cve99491/`。**通用资产不带 ROM 版本后缀，按版本适配的资产带版本号**：
 
-| asset 文件名 | 落地路径 | 说明 |
-|---|---|---|
-| `exp99491_main` | `$DIR/exp99491` | 利用主程序（aarch64） |
-| `profile_main.json` | `$DIR/profile.json` | 内核偏移/符号配置（DZK2 定标） |
-| `ko-syms-v332-6.1.145-...-DZK2.txt` | `$DIR/` | ko 符号表（含 `init_cred`） |
-| `ksud_v332` | `$DIR/prebuilt/ksud` | KernelSU 用户态 CLI |
-| `kernelsu_v332.ko` | `$DIR/prebuilt/kernelsu.ko` | KernelSU v3.3.2 三星适配模块 |
+| asset 文件名 | 适用范围 | 落地路径 | 说明 |
+|---|---|---|---|
+| `exp99491_main` | 通用 | `$DIR/exp99491` | 利用主程序（aarch64） |
+| `ksud_v332` | 通用 | `$DIR/prebuilt/ksud` | KernelSU 用户态 CLI |
+| `kernelsu_v332.ko` | 通用 | `$DIR/prebuilt/kernelsu.ko` | KernelSU v3.3.2 三星适配模块 |
+| `profile_main.json` | DZK2 | `$DIR/profile.json` | 内核偏移/符号配置（6.1.145 定标） |
+| `ko-syms-v332-6.1.145-...-DZK2.txt` | DZK2 | `$DIR/` | ko 符号表（256 项，含 `init_cred`） |
+| `profile_ezk5.json` | EZK5 | `$DIR/profile.json` | 内核偏移/符号配置（6.1.162 定标） |
+| `ko-syms-v332-6.1.162-...-EZK5.txt` | EZK5 | `$DIR/` | ko 符号表（256 项，含 `init_cred`） |
 
 ## 参考与致谢
 

@@ -327,7 +327,7 @@ fun RootScreen(
                     CheckRow("设备", dev.modelShort, dev.modelOk, ink, sub)
                     CheckRow(
                         "内核", dev.kernelShort, dev.kernelOk, ink, sub,
-                        hint = if (dev.kernelOk) null else "需要 6.1.145"
+                        hint = if (dev.kernelOk) null else "需要 ${DeviceInfo.SUPPORTED_KERNELS.joinToString(" / ")}"
                     )
                     CheckRow(
                         "构建", dev.buildShort, dev.buildOk, ink, sub,

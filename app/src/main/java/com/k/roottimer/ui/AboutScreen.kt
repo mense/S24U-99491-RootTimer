@@ -112,7 +112,9 @@ fun AboutScreen(
         SectionCard("项目说明", card, ink, sub) {
             Text(
                 "基于 CVE-2026-99491（Wacom uhid 释放后重用）的" +
-                    "Android 本地提权工具，为 Samsung SM-S9280（e3q）DZK2 / 6.1.145 内核适配。\n\n" +
+                    "Android 本地提权工具，为 Samsung SM-S9280（e3q）多版本内核适配" +
+                    "（${DeviceInfo.SUPPORTED_KERNELS.joinToString(" / ")} · ${DeviceInfo.SUPPORTED_BUILD_HINT}），" +
+                    "按系统构建自动加载对应 profile。\n\n" +
                     "利用链：uhid UAF → 受约束 8 字节写 → cap-only cred（仅写 capabilities，不改 uid，规避三星 KDP）" +
                     "→ KernelSU v3.3.2 三星适配 ko/ksud late-load → 临时 root。\n\n" +
                     "源码已开源（App 壳 / payload / 内核适配 / 经验文档，不含二进制载荷）：",
@@ -150,7 +152,7 @@ fun AboutScreen(
 
         SectionCard("运行环境", card, ink, sub) {
             Kv("目标设备", "SM-S9280 (e3q)", ink, sub)
-            Kv("目标内核", "6.1.145-android14-11", ink, sub)
+            Kv("目标内核", DeviceInfo.SUPPORTED_KERNELS.joinToString(" / ") + "-android14-11", ink, sub)
             Kv("已核验构建", DeviceInfo.SUPPORTED_BUILD_HINT, ink, sub)
             Kv("需要", "Shizuku（shell 权限）", ink, sub)
             Kv("管理器", "KernelSU v3.3.2 Samsung（内置 ko/ksud）", ink, sub)
